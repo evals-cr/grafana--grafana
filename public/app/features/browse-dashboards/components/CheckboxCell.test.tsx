@@ -200,7 +200,7 @@ describe('CheckboxCell', () => {
     };
     const { user } = setup(item);
 
-    const checkbox = screen.getByRole('checkbox');
+    const checkbox = screen.getByRole('checkbox', { name: 'Select' });
     expect(checkbox).toBeDisabled();
     await user.hover(checkbox);
     expect(await screen.findByText('This resource is managed externally and is read-only')).toBeInTheDocument();

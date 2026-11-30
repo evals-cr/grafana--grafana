@@ -1,5 +1,6 @@
 import { type PayloadAction } from '@reduxjs/toolkit';
 
+import { isPluginManagedFolderReadOnly } from 'app/features/provisioning/utils/managedResource';
 import { type DashboardViewItem, type DashboardViewItemKind } from 'app/features/search/types';
 
 import { GENERAL_FOLDER_UID } from '../../search/constants';
@@ -86,7 +87,9 @@ export function fetchNextChildrenPageFulfilled(
   const parentIsSelected = state.selectedItems.folder[parentUID];
   if (parentIsSelected) {
     for (const child of children) {
-      state.selectedItems[child.kind][child.uid] = true;
+      if (!isPluginManagedFolderReadOnly(child)) {
+        state.selectedItems[child.kind][child.uid] = true;
+      }
     }
   }
 }
@@ -112,7 +115,7 @@ export function setItemSelectionState(
   const { item, isSelected } = action.payload;
 
   // UI shouldn't allow it, but also prevent sharedwithme/teamfolders from being selected
-  if (isNonSelectableVirtualFolder(item.uid)) {
+  if (isNonSelectableVirtualFolder(item.uid) || isPluginManagedFolderReadOnly(item)) {
     return;
   }
 
@@ -127,7 +130,9 @@ export function setItemSelectionState(
 
     let collection = state.childrenByParentUID[uid];
     for (const child of collection?.items ?? []) {
-      markChildren(child.kind, child.uid);
+      if (!isPluginManagedFolderReadOnly(child)) {
+        markChildren(child.kind, child.uid);
+      }
     }
   }
 
@@ -141,7 +146,15 @@ export function setItemSelectionState(
   }
 
   // Check to see if we should mark the header checkbox selected if all root items are selected
-  state.selectedItems.$all = state.rootItems?.items?.every((v) => state.selectedItems[v.kind][v.uid]) ?? false;
+  const roots = state.rootItems?.items;
+  state.selectedItems.$all =
+    roots !== undefined &&
+    !hasOnlyLockedPluginFolders(roots) &&
+    roots.every((v) => isPluginManagedFolderReadOnly(v) || state.selectedItems[v.kind][v.uid]);
+}
+
+function hasOnlyLockedPluginFolders(items: DashboardViewItem[]) {
+  return items.length > 0 && items.every(isPluginManagedFolderReadOnly);
 }
 
 export function setAllSelection(
@@ -156,7 +169,8 @@ export function setAllSelection(
     return;
   }
 
-  state.selectedItems.$all = isSelected;
+  const collectionInView = folderUIDArg ? state.childrenByParentUID[folderUIDArg] : state.rootItems;
+  state.selectedItems.$all = isSelected && !hasOnlyLockedPluginFolders(collectionInView?.items ?? []);
 
   // Search works a bit differently so the state here does different things...
   // In search:
@@ -181,7 +195,7 @@ export function setAllSelection(
 
       for (const child of collection.items) {
         // Don't traverse into the sharedwithme or teamfolders folder
-        if (isNonSelectableVirtualFolder(child.uid)) {
+        if (isNonSelectableVirtualFolder(child.uid) || isPluginManagedFolderReadOnly(child)) {
           continue;
         }
 

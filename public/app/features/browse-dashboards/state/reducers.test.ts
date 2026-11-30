@@ -1,4 +1,5 @@
 import { config } from '@grafana/runtime';
+import { ManagerKind } from 'app/features/apiserver/types';
 import { STARRED_FOLDERS_UID } from 'app/features/search/constants';
 
 import { sharedWithMeFolder, wellFormedDashboard, wellFormedFolder } from '../fixtures/dashboardsTreeItem.fixture';
@@ -142,7 +143,7 @@ describe('browse-dashboards reducers', () => {
       });
     });
 
-    it('marks children as selected if the parent is selected', () => {
+    it('selects newly loaded children of a selected parent except read-only plugin folders', () => {
       const parentFolder = wellFormedFolder(1).item;
 
       const state = createInitialState();
@@ -153,7 +154,7 @@ describe('browse-dashboards reducers', () => {
 
       const action = {
         payload: {
-          children: [childFolder, childDashboard],
+          children: [childFolder, childDashboard, { ...childFolder, uid: 'locked', managedBy: ManagerKind.Plugin }],
           kind: 'dashboard' as const,
           page: 1,
           lastPageOfKind: true,
@@ -184,6 +185,40 @@ describe('browse-dashboards reducers', () => {
         panel: {},
       });
     });
+  });
+
+  it.each(['select all', 'select parent'])('%s skips a read-only plugin folder and its descendants', (action) => {
+    const parent = wellFormedFolder(1).item;
+    const locked = { ...wellFormedFolder(2).item, managedBy: ManagerKind.Plugin };
+    const editable = { ...wellFormedFolder(3).item, managedBy: ManagerKind.Plugin, managerAllowsEdits: true };
+    const dashboard = wellFormedDashboard(4).item;
+    const state = createInitialState();
+    state.rootItems = fullyLoadedViewItemCollection([parent, { ...locked, uid: 'locked-root' }]);
+    state.childrenByParentUID[parent.uid] = fullyLoadedViewItemCollection([locked, editable]);
+    state.childrenByParentUID[locked.uid] = fullyLoadedViewItemCollection([dashboard]);
+
+    if (action === 'select all') {
+      setAllSelection(state, { type: 'setAllSelection', payload: { isSelected: true, folderUID: undefined } });
+    } else {
+      setItemSelectionState(state, { type: 'setItemSelectionState', payload: { item: parent, isSelected: true } });
+    }
+
+    expect(state.selectedItems).toEqual({
+      $all: true,
+      folder: { [parent.uid]: true, [editable.uid]: true },
+      dashboard: {},
+      panel: {},
+    });
+  });
+
+  it('leaves selection empty when every folder in view is locked', () => {
+    const locked = { ...wellFormedFolder(1).item, managedBy: ManagerKind.Plugin };
+    const state = createInitialState();
+    state.rootItems = fullyLoadedViewItemCollection([locked]);
+
+    setAllSelection(state, { type: 'setAllSelection', payload: { isSelected: true, folderUID: undefined } });
+
+    expect(state.selectedItems).toEqual({ $all: false, folder: {}, dashboard: {}, panel: {} });
   });
 
   describe('setFolderOpenState', () => {

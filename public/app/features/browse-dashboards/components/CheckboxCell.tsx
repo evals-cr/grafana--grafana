@@ -4,13 +4,14 @@ import { type GrafanaTheme2 } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
 import { t } from '@grafana/i18n';
 import { Checkbox, Tooltip, useStyles2 } from '@grafana/ui';
+import { ReadOnlyManagedFolderCheckbox } from 'app/features/provisioning/components/ReadOnlyManagedFolderCheckbox';
 import { useIsProvisionedInstance } from 'app/features/provisioning/hooks/useIsProvisionedInstance';
 import { useSelectionRepoValidation } from 'app/features/provisioning/hooks/useSelectionRepoValidation';
 import {
   isItemManagedByRepository,
   isPluginManagedFolderReadOnly,
 } from 'app/features/provisioning/utils/managedResource';
-import { getManagedReadOnlyTooltip, getReadOnlyTooltipText } from 'app/features/provisioning/utils/tooltip';
+import { getReadOnlyTooltipText } from 'app/features/provisioning/utils/tooltip';
 import { useSelector } from 'app/types/store';
 
 import { canEditItemType } from '../permissions';
@@ -53,15 +54,9 @@ export default function CheckboxCell({
     return <CheckboxSpacer />;
   }
 
-  // Search hits don't say whether the plugin allows edits, so a plugin-managed folder row can't be selected.
+  // Search hits omit the plugin's edit permission.
   if (isPluginManagedFolderReadOnly(item)) {
-    return (
-      <Tooltip content={getManagedReadOnlyTooltip()}>
-        <span>
-          <Checkbox disabled value={false} />
-        </span>
-      </Tooltip>
-    );
+    return <ReadOnlyManagedFolderCheckbox />;
   }
 
   if ((permissions && permissions.isReadOnlyRepo) || isItemInReadOnlyRepo(item)) {

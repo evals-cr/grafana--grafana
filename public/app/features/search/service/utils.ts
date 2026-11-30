@@ -7,6 +7,7 @@ import {
   isVirtualTeamFolder,
 } from 'app/features/browse-dashboards/utils/dashboards';
 import { getDashboardSrv } from 'app/features/dashboard/services/DashboardSrv';
+import { isPluginManagedFolderReadOnly } from 'app/features/provisioning/utils/managedResource';
 
 import { type ManagerKind } from '../../apiserver/types';
 import { type DashboardViewItem, type DashboardViewItemKind } from '../types';
@@ -108,6 +109,10 @@ function isSearchResultMeta(obj: unknown): obj is SearchResultMeta {
 export function extractManagerKind(managedBy?: ManagedBy | ManagerKind): ManagerKind | undefined {
   // eslint-disable-next-line @typescript-eslint/consistent-type-assertions
   return typeof managedBy === 'string' ? managedBy : (managedBy?.kind as ManagerKind);
+}
+
+export function isReadOnlyPluginFolderHit({ kind, managedBy }: DashboardQueryResult): boolean {
+  return isPluginManagedFolderReadOnly({ kind: kind ?? 'dashboard', managedBy: extractManagerKind(managedBy) });
 }
 
 export function extractManagerId(managedBy?: ManagedBy | ManagerKind): string | undefined {

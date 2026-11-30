@@ -56,11 +56,11 @@ export function FolderActionsButton({ folder, repoType, isReadOnlyRepo, reposito
   const isProvisionedFolder = isItemManagedByRepository(folder);
   // Only a `folder` target repository has a root folder, and it shares the repository's name
   const isProvisionedRootFolder = repository?.target === 'folder' && folder.uid === repository.name;
-  // The provisioned root folder, folders in a read-only repo, and plugin-managed folders whose plugin
-  // doesn't allow edits can be neither moved nor deleted
-  const isLocked = isProvisionedRootFolder || isReadOnlyRepo || isPluginManagedFolderReadOnly(folder);
-  const canMoveFolder = canEditFolders && !isLocked;
-  const canDeleteFolders = canDeleteFoldersPermissions && !isLocked;
+  const isPluginFolderReadOnly = isPluginManagedFolderReadOnly(folder);
+  // The provisioned root folder and folders in a read-only repo can be neither moved nor deleted
+  const canMoveFolder = canEditFolders && !isProvisionedRootFolder && !isReadOnlyRepo && !isPluginFolderReadOnly;
+  const canDeleteFolders =
+    canDeleteFoldersPermissions && !isProvisionedRootFolder && !isReadOnlyRepo && !isPluginFolderReadOnly;
 
   const onMove = async (destinationUID: string) => {
     await moveFolder({ folderUID: folder.uid, destinationUID: destinationUID });
@@ -180,7 +180,7 @@ export function FolderActionsButton({ folder, repoType, isReadOnlyRepo, reposito
     </Menu>
   );
 
-  if (!canViewPermissions && !canMoveFolder && !canDeleteFolders) {
+  if (!canViewPermissions && !canMoveFolder && !canDeleteFolders && !(isPluginFolderReadOnly && showManageOwners)) {
     return null;
   }
 

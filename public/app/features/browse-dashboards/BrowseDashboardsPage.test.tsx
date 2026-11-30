@@ -4,24 +4,25 @@ import { useParams } from 'react-router-dom-v5-compat';
 import type AutoSizer from 'react-virtualized-auto-sizer';
 import { of } from 'rxjs';
 import { testWithStarsUser } from 'test/helpers/testWithStarsUser';
-import { act, render as testRender, screen, waitFor } from 'test/test-utils';
+import { act, render as testRender, screen, waitFor, within } from 'test/test-utils';
 
 import { type DataSourceInstanceListItem } from '@grafana/data';
 import { selectors } from '@grafana/e2e-selectors';
-import { config, setBackendSrv } from '@grafana/runtime';
+import { config } from '@grafana/runtime';
 import { mockComboboxRect } from '@grafana/test-utils';
-import server, { setupMockServer } from '@grafana/test-utils/server';
+import { PROVISIONING_API_BASE } from '@grafana/test-utils/handlers';
+import server from '@grafana/test-utils/server';
 import { folderHandlers, getFolderFixtures, setTestFlags } from '@grafana/test-utils/unstable';
 import { backendSrv } from 'app/core/services/backend_srv';
 import { contextSrv } from 'app/core/services/context_srv';
+import { setupProvisioningMswServer } from 'app/features/provisioning/mocks/server';
 
 import BrowseDashboardsPage from './BrowseDashboardsPage';
 import * as permissions from './permissions';
 
 jest.mock('./permissions', () => makeSpyable('./permissions'));
 
-setBackendSrv(backendSrv);
-setupMockServer();
+setupProvisioningMswServer();
 
 const [_, { dashbdD, folderA, folderA_folderA }] = getFolderFixtures();
 
@@ -336,36 +337,39 @@ describe('browse-dashboards BrowseDashboardsPage', () => {
       expect(screen.queryByRole('button', { name: 'Edit title' })).not.toBeInTheDocument();
     });
 
-    it.each([
-      { name: 'hidden for a plugin-managed folder', manager: 'plugin', allowsEdits: undefined, shown: false },
-      { name: 'shown when the plugin allows edits', manager: 'plugin', allowsEdits: 'true', shown: true },
-      { name: 'shown for a Terraform-managed folder', manager: 'terraform', allowsEdits: undefined, shown: true },
-    ])('the "Edit title" button is $name', async ({ manager, allowsEdits, shown }) => {
+    it('shows the locked plugin badge and hides the edit button when the plugin omits edit permission', async () => {
+      mockFolderAnnotations({ 'grafana.app/managedBy': 'plugin', 'grafana.app/managerId': 'my-app' });
+      render(<BrowseDashboardsPage queryParams={{}} />);
+
+      expect(await screen.findByTestId('icon-exchange-alt-lock')).toBeVisible();
+      expect(screen.queryByRole('button', { name: 'Edit title' })).not.toBeInTheDocument();
+    });
+
+    it('keeps the title editable on a Terraform-managed folder', async () => {
+      mockFolderAnnotations({ 'grafana.app/managedBy': 'terraform' });
+      render(<BrowseDashboardsPage queryParams={{}} />);
+
+      expect(await screen.findByRole('heading', { name: folderA.item.title })).toBeVisible();
+      expect(screen.getByRole('button', { name: 'Edit title' })).toBeVisible();
+    });
+
+    it('opens the provisioned rename drawer for a writable repository subfolder', async () => {
+      jest.replaceProperty(config, 'provisioningEnabled', true);
+      mockFolderAnnotations({
+        'grafana.app/managedBy': 'repo',
+        'grafana.app/managerId': 'repo-1',
+        'grafana.app/sourcePath': 'dashboards',
+      });
       server.use(
-        http.get('/apis/folder.grafana.app/:version/namespaces/:namespace/folders/:folderUid', ({ params }) =>
-          HttpResponse.json({
-            apiVersion: `folder.grafana.app/${params.version}`,
-            kind: 'Folder',
-            metadata: {
-              name: folderA.item.uid,
-              annotations: {
-                'grafana.app/managedBy': manager,
-                'grafana.app/managerId': 'my-app',
-                ...(allowsEdits ? { 'grafana.app/managerAllowsEdits': allowsEdits } : {}),
-              },
-            },
-            spec: { title: folderA.item.title },
-          })
+        http.get(`${PROVISIONING_API_BASE}/settings`, () =>
+          HttpResponse.json({ items: [{ name: 'repo-1', type: 'github', target: 'folder', workflows: ['write'] }] })
         )
       );
-      render(<BrowseDashboardsPage queryParams={{}} />);
-      expect(await screen.findByRole('heading', { name: folderA.item.title })).toBeInTheDocument();
-      if (shown) {
-        expect(await screen.findByRole('button', { name: 'Edit title' })).toBeInTheDocument();
-      } else {
-        expect(await screen.findByTestId('icon-exchange-alt-lock')).toBeInTheDocument();
-        expect(screen.queryByRole('button', { name: 'Edit title' })).not.toBeInTheDocument();
-      }
+      const { user } = render(<BrowseDashboardsPage queryParams={{}} />);
+
+      await user.click(await screen.findByRole('button', { name: 'Rename provisioned folder' }));
+      const drawer = await screen.findByRole('dialog', { name: 'Rename provisioned folder' });
+      expect(await within(drawer).findByRole('textbox', { name: 'Folder name' })).toHaveValue(folderA.item.title);
     });
 
     it('displays all the folder tabs and shows the "Dashboards" tab as selected', async () => {

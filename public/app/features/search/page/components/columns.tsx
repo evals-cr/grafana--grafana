@@ -16,11 +16,17 @@ import { Checkbox, Icon, type IconName, TagList, Text, Tooltip } from '@grafana/
 import { formatDate } from 'app/core/internationalization/dates';
 import { findKindBySearchKind } from 'app/core/kinds/coreKinds';
 import { PluginIconName } from 'app/features/plugins/admin/types';
+import { ReadOnlyManagedFolderCheckbox } from 'app/features/provisioning/components/ReadOnlyManagedFolderCheckbox';
 
 import { DescriptionTooltip } from '../../components/DescriptionTooltip';
 import { getIconForKind } from '../../service/icons';
 import { type QueryResponse, type SearchResultMeta } from '../../service/types';
-import { DELETED_BY_UNKNOWN, formatDeletedByDisplayValue, parseDeletionTimestamp } from '../../service/utils';
+import {
+  DELETED_BY_UNKNOWN,
+  formatDeletedByDisplayValue,
+  isReadOnlyPluginFolderHit,
+  parseDeletionTimestamp,
+} from '../../service/utils';
 import { type SelectionChecker, type SelectionToggle } from '../selection';
 
 import { type TableColumn } from './SearchResultsTable';
@@ -65,19 +71,23 @@ export const generateColumns = (
       Header: () => {
         const { view } = response;
         const hasSelection = selection('*', '*');
-        const allSelected = view.every((item) => selection(item.kind, item.uid));
+        const selectableItems = view.toArray().filter((item) => !isReadOnlyPluginFolderHit(item));
+        const onlyLockedFolders = view.length > 0 && selectableItems.length === 0;
+        const allSelected = !onlyLockedFolders && selectableItems.every((item) => selection(item.kind, item.uid));
         return (
           <Checkbox
             indeterminate={!allSelected && hasSelection}
             checked={allSelected}
-            disabled={!response}
+            disabled={!response || (onlyLockedFolders && view.length === response.totalRows && !hasSelection)}
             onChange={(e) => {
               if (hasSelection) {
                 clearSelection();
               } else {
                 for (let i = 0; i < view.length; i++) {
                   const item = view.get(i);
-                  selectionToggle(item.kind, item.uid);
+                  if (!isReadOnlyPluginFolderHit(item)) {
+                    selectionToggle(item.kind, item.uid);
+                  }
                 }
               }
             }}
@@ -92,13 +102,17 @@ export const generateColumns = (
         const { key, ...cellProps } = p.cellProps;
         return (
           <div key={key} {...cellProps} className={styles.cell}>
-            <Checkbox
-              disabled={!hasUID}
-              value={selected && hasUID}
-              onChange={(e) => {
-                selectionToggle(kind, uid);
-              }}
-            />
+            {isReadOnlyPluginFolderHit(response.view.get(p.row.index)) ? (
+              <ReadOnlyManagedFolderCheckbox />
+            ) : (
+              <Checkbox
+                disabled={!hasUID}
+                value={selected && hasUID}
+                onChange={(e) => {
+                  selectionToggle(kind, uid);
+                }}
+              />
+            )}
           </div>
         );
       },

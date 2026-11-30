@@ -3,6 +3,7 @@ import { render, screen, userEvent } from 'test/test-utils';
 import { AppEvents } from '@grafana/data';
 import { type RepositoryView } from 'app/api/clients/provisioning/v0alpha1';
 import { appEvents } from 'app/core/app_events';
+import { contextSrv } from 'app/core/services/context_srv';
 import { ManagerKind } from 'app/features/apiserver/types';
 import { ShowModalReactEvent } from 'app/types/events';
 
@@ -293,6 +294,34 @@ describe('browse-dashboards FolderActionsButton', () => {
     expect(screen.getByRole('menuitem', { name: managePermissionsLabel })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: moveMenuItemLabel })).not.toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: deleteMenuItemLabel })).not.toBeInTheDocument();
+  });
+
+  it('keeps the owner action available on a locked plugin folder', async () => {
+    jest.spyOn(permissions, 'getFolderPermissions').mockReturnValue({ ...mockPermissions, canViewPermissions: false });
+    jest.spyOn(contextSrv, 'hasPermission').mockReturnValue(true);
+    const { user } = render(<FolderActionsButton folder={{ ...mockFolder, managedBy: ManagerKind.Plugin }} />);
+
+    await user.click(screen.getByRole('button', { name: 'Folder actions' }));
+    expect(screen.getByRole('menuitem', { name: 'Manage folder owner' })).toBeVisible();
+    expect(screen.getAllByRole('menuitem')).toHaveLength(1);
+  });
+
+  it.each([
+    { label: moveMenuItemLabel, drawer: 'Move provisioned folder' },
+    { label: deleteMenuItemLabel, drawer: 'Delete provisioned folder' },
+  ])('opens the "$drawer" drawer for a writable repository subfolder', async ({ label, drawer }) => {
+    const repository = repo('folder', 'repo-1');
+    const folder = {
+      ...mockFolder,
+      managedBy: ManagerKind.Repo,
+      managerId: repository.name,
+      parentUid: repository.name,
+    };
+    const { user } = render(<FolderActionsButton folder={folder} repository={repository} />);
+
+    await user.click(screen.getByRole('button', { name: 'Folder actions' }));
+    await user.click(screen.getByRole('menuitem', { name: label }));
+    expect(await screen.findByRole('dialog', { name: drawer })).toBeVisible();
   });
 
   it('renders only "Manage permissions" for a plugin-managed folder whose plugin does not allow edits', async () => {

@@ -18,6 +18,7 @@ import { useCustomFlexLayout } from 'app/features/browse-dashboards/components/c
 
 import { useSearchKeyboardNavigation } from '../../hooks/useSearchKeyboardSelection';
 import { type QueryResponse } from '../../service/types';
+import { isReadOnlyPluginFolderHit } from '../../service/utils';
 import { type SelectionChecker, type SelectionToggle } from '../selection';
 
 import { generateColumns } from './columns';
@@ -141,6 +142,9 @@ export const SearchResultsTable = React.memo(
 
         for (let index = startIndex; index < response.view.length; index++) {
           const item = response.view.get(index);
+          if (isReadOnlyPluginFolderHit(item)) {
+            continue;
+          }
           const itemIsSelected = selection(item.kind, item.uid);
           if (!itemIsSelected) {
             selectionToggle(item.kind, item.uid);
