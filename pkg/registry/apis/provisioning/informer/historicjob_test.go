@@ -11,8 +11,10 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/client-go/tools/cache"
 
+	"github.com/grafana/grafana-app-sdk/operator"
 	provisioningapis "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/generated/clientset/versioned/fake"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	usinformer "github.com/grafana/grafana/pkg/storage/unified/informer"
 )
 
@@ -38,25 +40,28 @@ func (r *addRecorder) got() []string {
 	return append([]string(nil), r.names...)
 }
 
-// TestNewHistoricJobDeltaSource_SelectsSourceByNATS verifies the source selection:
-// an apiserver-backed SharedIndexInformer when NATS is off, and a CachelessPeriodicInformer
-// when NATS is on. The historic-job controller is unaffected either way — it only
-// registers its EventHandler on whichever DeltaSource this returns.
-func TestNewHistoricJobDeltaSource_SelectsSourceByNATS(t *testing.T) {
+func TestNewHistoricJobDeltaSource_SelectsSource(t *testing.T) {
 	client := fake.NewClientset()
 
-	t.Run("NATS off uses apiserver informer", func(t *testing.T) {
-		src := NewHistoricJobDeltaSource(false, client, time.Minute)
-		_, isPeriodic := src.(*usinformer.CachelessPeriodicInformer)
-		assert.False(t, isPeriodic, "expected the apiserver informer, not the periodic lister")
-		_, isInformer := src.(cache.SharedIndexInformer)
-		assert.True(t, isInformer, "expected an apiserver-backed SharedIndexInformer")
+	t.Run("NATS off uses API server watch even with flag enabled", func(t *testing.T) {
+		featuremgmt.WithEnabledFlags(t, featuremgmt.FlagAppPlatformSdkNatsInformers)
+		src, err := NewHistoricJobDeltaSource(t.Context(), false, client, time.Minute)
+		require.NoError(t, err)
+		require.Implements(t, (*cache.SharedIndexInformer)(nil), src)
 	})
 
-	t.Run("NATS on uses periodic lister", func(t *testing.T) {
-		src := NewHistoricJobDeltaSource(true, client, time.Minute)
-		_, isPeriodic := src.(*usinformer.CachelessPeriodicInformer)
-		assert.True(t, isPeriodic, "expected the periodic lister when NATS is enabled")
+	t.Run("flag off uses Grafana periodic lister", func(t *testing.T) {
+		featuremgmt.WithDisabledFlags(t, featuremgmt.FlagAppPlatformSdkNatsInformers)
+		src, err := NewHistoricJobDeltaSource(t.Context(), true, client, time.Minute)
+		require.NoError(t, err)
+		require.IsType(t, &usinformer.CachelessPeriodicInformer{}, src)
+	})
+
+	t.Run("flag on uses SDK periodic lister", func(t *testing.T) {
+		featuremgmt.WithEnabledFlags(t, featuremgmt.FlagAppPlatformSdkNatsInformers)
+		src, err := NewHistoricJobDeltaSource(t.Context(), true, client, time.Minute)
+		require.NoError(t, err)
+		require.IsType(t, &operator.InformerDeltaSource{}, src)
 	})
 }
 

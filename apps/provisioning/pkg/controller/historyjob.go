@@ -59,6 +59,10 @@ func (c *HistoryJobController) cleanupJob(ctx context.Context, obj interface{}) 
 		return
 	}
 
+	if job.CreationTimestamp.IsZero() {
+		c.logger.Warn("skip historic job cleanup because creation time is missing", "job", job.Name, "namespace", job.Namespace)
+		return
+	}
 	age := time.Since(job.CreationTimestamp.Time)
 
 	// Only cleanup jobs older than expiration time

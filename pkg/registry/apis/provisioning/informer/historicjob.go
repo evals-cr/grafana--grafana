@@ -4,31 +4,46 @@ import (
 	"context"
 	"time"
 
+	"github.com/open-feature/go-sdk/openfeature"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 
+	"github.com/grafana/grafana-app-sdk/operator"
+	"github.com/grafana/grafana-app-sdk/resource"
 	provisioningapis "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	versioned "github.com/grafana/grafana/apps/provisioning/pkg/generated/clientset/versioned"
 	informers "github.com/grafana/grafana/apps/provisioning/pkg/generated/informers/externalversions"
+	"github.com/grafana/grafana/pkg/services/featuremgmt"
 	usinformer "github.com/grafana/grafana/pkg/storage/unified/informer"
 )
 
-// NewHistoricJobDeltaSource returns the historic-job delta source. When NATS is
-// off it is an apiserver-backed SharedIndexInformer: the watch populates a cache
-// that each resync replays, so cleanup re-triggers without re-listing. When NATS
-// is on there is no watch to feed a cache, so it is a CachelessPeriodicInformer that
-// re-lists on a schedule instead. Historic cleanup is age-based and needs no live
-// events, so neither path subscribes to notifications.
-//
-// The choice is driven by the natsEnabled flag (from cfg.NATS.Enabled), not by a
-// live subscriber: the historic-cleanup operator has no NATS consumer role, so it
-// must not depend on holding a subscriber to pick the cacheless source. Cleanup
-// reads no lister, so callers need only the DeltaSource.
-func NewHistoricJobDeltaSource(natsEnabled bool, client versioned.Interface, resync time.Duration) DeltaSource {
-	if natsEnabled {
-		return NewHistoricJobPeriodicInformer(client, "", resync)
+// NewHistoricJobDeltaSource uses a watch or a scheduled LIST to feed the age-based cleaner.
+func NewHistoricJobDeltaSource(ctx context.Context, natsEnabled bool, client versioned.Interface, resync time.Duration) (DeltaSource, error) {
+	if !natsEnabled {
+		return informers.NewSharedInformerFactory(client, resync).Provisioning().V0alpha1().HistoricJobs().Informer(), nil
 	}
-	return informers.NewSharedInformerFactory(client, resync).Provisioning().V0alpha1().HistoricJobs().Informer()
+	if openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagAppPlatformSdkNatsInformers, false, openfeature.TransactionContext(ctx)) {
+		return newSDKHistoricJobPeriodicInformer(client, resync)
+	}
+	return NewHistoricJobPeriodicInformer(client, "", resync), nil
+}
+
+func newSDKHistoricJobPeriodicInformer(client versioned.Interface, resync time.Duration) (DeltaSource, error) {
+	info := provisioningapis.HistoricJobResourceInfo
+	gvk := info.GroupVersionKind()
+	kind := resource.Kind{Schema: resource.NewSimpleSchema(
+		gvk.Group, gvk.Version, resource.NewWrappedObject(&provisioningapis.HistoricJob{}), &resource.UntypedList{},
+		resource.WithKind(gvk.Kind), resource.WithPlural(info.GroupVersionResource().Resource),
+	)}
+	lister, err := operator.NewPagedIdentityLister(kind, operator.PageFunc(historicJobPage(client, "")), 0)
+	if err != nil {
+		return nil, err
+	}
+	informer, err := operator.NewIdentityPeriodicInformer(kind, lister, operator.PeriodicInformerOptions{ResyncInterval: resync})
+	if err != nil {
+		return nil, err
+	}
+	return operator.NewDeltaSource(informer), nil
 }
 
 // NewHistoricJobPeriodicInformer builds the NATS-mode historic-job source: a
@@ -36,14 +51,20 @@ func NewHistoricJobDeltaSource(natsEnabled bool, client versioned.Interface, res
 // so the handler can act on its age. namespace scopes the list (empty lists every
 // namespace).
 func NewHistoricJobPeriodicInformer(client versioned.Interface, namespace string, resync time.Duration) *usinformer.CachelessPeriodicInformer {
-	c := client.ProvisioningV0alpha1()
+	page := historicJobPage(client, namespace)
 	// The periodic informer has no live subscription and so no re-list/live race
 	// to reconcile; discard the list resource version.
 	list := func(ctx context.Context) ([]runtime.Object, error) {
-		objs, _, err := listAllPages(ctx, func(ctx context.Context, opts metav1.ListOptions) (runtime.Object, error) {
-			return c.HistoricJobs(namespace).List(ctx, opts)
-		})
+		objs, _, err := listAllPages(ctx, page)
 		return objs, err
 	}
 	return usinformer.NewCachelessPeriodicInformer(provisioningapis.HistoricJobResourceInfo.GroupVersionResource().Resource, resync, list)
+}
+
+// Use the typed LIST because the cleaner needs each job's creation timestamp.
+func historicJobPage(client versioned.Interface, namespace string) pageFunc {
+	jobs := client.ProvisioningV0alpha1().HistoricJobs(namespace)
+	return func(ctx context.Context, opts metav1.ListOptions) (runtime.Object, error) {
+		return jobs.List(ctx, opts)
+	}
 }

@@ -22,7 +22,10 @@ import (
 // expiration is handled.
 func ProvideHistoryJobCleanup(ctx context.Context, natsEnabled bool, client versioned.Interface, expiration time.Duration) (informer.DeltaSource, error) {
 	historyJobController := appcontroller.NewHistoryJobController(client.ProvisioningV0alpha1(), expiration)
-	source := informer.NewHistoricJobDeltaSource(natsEnabled, client, expiration)
+	source, err := informer.NewHistoricJobDeltaSource(ctx, natsEnabled, client, expiration)
+	if err != nil {
+		return nil, fmt.Errorf("create history job source: %w", err)
+	}
 	if _, err := source.AddEventHandler(historyJobController.EventHandler(ctx)); err != nil {
 		return nil, fmt.Errorf("add history job controller event handler: %w", err)
 	}
