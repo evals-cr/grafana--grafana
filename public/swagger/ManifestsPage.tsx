@@ -4,6 +4,11 @@ import { useAsync, useAsyncRetry } from 'react-use';
 
 import { type GrafanaTheme2 } from '@grafana/data';
 import { t, Trans } from '@grafana/i18n';
+import {
+  type AppManifest,
+  type AppManifestKind as ManifestKind,
+  type AppManifestVersion as ManifestVersion,
+} from '@grafana/runtime';
 import { Alert, Badge, Button, Icon, IconButton, Input, Stack, Text, TextLink, Tooltip, useStyles2 } from '@grafana/ui';
 
 import { devFixture, getTableStyles, RouterShell, Table } from './RouterShell';
@@ -17,45 +22,6 @@ import {
 } from './RouterStatusPage';
 
 export const manifestsURL = 'apis/discovery/v1alpha2/manifests';
-
-// The parts of the app-sdk apps.grafana.app/v1alpha2 AppManifest that this page shows
-export interface AppManifest {
-  metadata: { name: string };
-  spec: {
-    appName: string;
-    appDisplayName: string;
-    group: string;
-    versions: ManifestVersion[];
-    preferredVersion?: string;
-    roles?: Record<string, { title: string; description: string }>;
-  };
-}
-
-interface ManifestVersion {
-  name: string;
-  served?: boolean;
-  kinds?: ManifestKind[];
-  routes?: { namespaced?: Record<string, unknown>; cluster?: Record<string, unknown> };
-  openapi?: { paths?: Record<string, unknown> };
-}
-
-interface ManifestKind {
-  kind: string;
-  plural?: string;
-  scope: string;
-  userReadable?: boolean;
-  folderScoped?: boolean;
-  admission?: {
-    validation?: { operations: string[] };
-    mutation?: { operations: string[] };
-  };
-  conversion?: boolean;
-  secure?: unknown[];
-  selectableFields?: string[];
-  search?: { endpoint?: boolean; trash?: boolean; hybrid?: boolean; global?: boolean };
-  embed?: unknown;
-  routes?: Record<string, unknown>;
-}
 
 const preferredVersion = (m: AppManifest) => m.spec.preferredVersion || m.spec.versions.at(-1)?.name;
 

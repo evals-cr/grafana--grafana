@@ -1,7 +1,9 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
-import { type AppManifest, ManifestsPage, manifestsURL } from './ManifestsPage';
+import { type AppManifest } from '@grafana/runtime';
+
+import { ManifestsPage, manifestsURL } from './ManifestsPage';
 import { routerStatusURL } from './RouterStatusPage';
 
 const dashboards: AppManifest = {

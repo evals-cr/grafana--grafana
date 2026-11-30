@@ -32,3 +32,60 @@ export interface K8sAPIGroup {
 export interface K8sAPIGroupList {
   groups: K8sAPIGroup[];
 }
+
+export interface AppManifestKind {
+  kind: string;
+  plural?: string;
+  resource?: string;
+  scope: string;
+  userReadable?: boolean;
+  folderScoped?: boolean;
+  admission?: {
+    validation?: { operations: string[] };
+    mutation?: { operations: string[] };
+  };
+  conversion?: boolean;
+  secure?: unknown[];
+  selectableFields?: string[];
+  search?: { endpoint?: boolean; trash?: boolean; hybrid?: boolean; global?: boolean };
+  embed?: unknown;
+  routes?: Record<string, unknown>;
+  extensions?: {
+    provisioning?: { enabled?: boolean };
+    ui?: AppManifestKindUI;
+  };
+}
+
+export interface AppManifestKindUI {
+  icon?: string;
+  route?: string;
+  createRoute?: string;
+  label?: string;
+  labelPlural?: string;
+}
+
+export interface AppManifestVersion {
+  name: string;
+  served?: boolean;
+  kinds?: AppManifestKind[];
+  routes?: { namespaced?: Record<string, unknown>; cluster?: Record<string, unknown> };
+  openapi?: { paths?: Record<string, unknown> };
+}
+
+export interface AppManifestSpec {
+  appName: string;
+  appDisplayName: string;
+  group: string;
+  versions: AppManifestVersion[];
+  preferredVersion?: string;
+  roles?: Record<string, { title: string; description: string }>;
+}
+
+export interface AppManifest {
+  metadata: { name: string };
+  spec: AppManifestSpec;
+}
+
+export interface AppManifestList {
+  items: AppManifest[];
+}
