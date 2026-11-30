@@ -1,6 +1,7 @@
 package controller
 
 import (
+	"context"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -10,6 +11,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 
+	"github.com/grafana/grafana-app-sdk/app"
 	provisioning "github.com/grafana/grafana/apps/provisioning/pkg/apis/provisioning/v0alpha1"
 	"github.com/grafana/grafana/apps/provisioning/pkg/generated/clientset/versioned/fake"
 	"github.com/grafana/grafana/pkg/services/featuremgmt"
@@ -31,7 +33,8 @@ func TestProvideHistoryJobCleanup_DeletesOnlyExpiredJobs(t *testing.T) {
 	}{
 		{name: "NATS off uses apiserver informer", natsEnabled: false},
 		{name: "NATS on uses Grafana periodic lister", natsEnabled: true},
-		{name: "NATS on with flag uses SDK periodic lister", natsEnabled: true, sdkEnabled: true},
+		{name: "NATS off keeps the apiserver informer with the flag enabled", sdkEnabled: true},
+		{name: "NATS on with flag uses simple.App", natsEnabled: true, sdkEnabled: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if tc.sdkEnabled {
@@ -46,12 +49,18 @@ func TestProvideHistoryJobCleanup_DeletesOnlyExpiredJobs(t *testing.T) {
 					historicJob("fresh", expiration/2),
 				)
 
-				source, err := ProvideHistoryJobCleanup(t.Context(), tc.natsEnabled, client, expiration)
+				ctx, cancel := context.WithCancel(t.Context())
+				defer cancel()
+				cleanup, err := ProvideHistoryJobCleanup(ctx, tc.natsEnabled, client, expiration)
 				require.NoError(t, err)
+				if tc.natsEnabled && tc.sdkEnabled {
+					require.IsType(t, &app.MultiRunner{}, cleanup)
+				} else {
+					require.IsType(t, historyJobDeltaRunner{}, cleanup)
+				}
 
-				stop := make(chan struct{})
-				defer close(stop)
-				go source.Run(stop)
+				done := make(chan error, 1)
+				go func() { done <- cleanup.Run(ctx) }()
 
 				synctest.Wait()
 
@@ -61,12 +70,14 @@ func TestProvideHistoryJobCleanup_DeletesOnlyExpiredJobs(t *testing.T) {
 				_, err = jobs.Get(t.Context(), "fresh", metav1.GetOptions{})
 				assert.NoError(t, err, "expected fresh job to be kept")
 
-				if tc.sdkEnabled {
+				if tc.natsEnabled && tc.sdkEnabled {
 					time.Sleep(2 * expiration)
 					synctest.Wait()
 					_, err = jobs.Get(t.Context(), "fresh", metav1.GetOptions{})
 					assert.True(t, apierrors.IsNotFound(err), "expected job to be deleted on a later LIST, got %v", err)
 				}
+				cancel()
+				require.NoError(t, <-done)
 			})
 		})
 	}

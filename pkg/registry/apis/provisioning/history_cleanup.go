@@ -54,10 +54,9 @@ func (s *HistoryJobCleanupService) runController(ctx context.Context, restConfig
 		return fmt.Errorf("create provisioning clientset: %w", err)
 	}
 
-	source, err := controller.ProvideHistoryJobCleanup(ctx, nats.Enabled(s.subscriber), client, s.expiration)
+	cleanup, err := controller.ProvideHistoryJobCleanup(ctx, nats.Enabled(s.subscriber), client, s.expiration)
 	if err != nil {
 		return err
 	}
-	source.Run(ctx.Done())
-	return nil
+	return cleanup.Run(ctx)
 }

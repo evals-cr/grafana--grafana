@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/grafana/grafana-app-sdk/app"
 	"github.com/grafana/grafana-app-sdk/logging"
 	"github.com/grafana/grafana/pkg/operators/runner"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/controller"
-	"github.com/grafana/grafana/pkg/registry/apis/provisioning/informer"
 	"github.com/grafana/grafana/pkg/registry/apis/provisioning/jobs"
 )
 
@@ -45,9 +45,9 @@ func runJobController(ctx context.Context, logger logging.Logger, r *jobsRunner,
 	// runs when a history expiration is configured; the expired-job reaper below
 	// runs regardless. The source choice reads the NATS config flag directly, not a
 	// subscriber: this operator has no NATS consumer role and holds no subscriber.
-	var historySource informer.DeltaSource
+	var historyCleanup app.Runnable
 	if r.historyExpiration > 0 {
-		historySource, err = controller.ProvideHistoryJobCleanup(ctx, r.Cfg.NATS.Enabled, provisioningClient, r.historyExpiration)
+		historyCleanup, err = controller.ProvideHistoryJobCleanup(ctx, r.Cfg.NATS.Enabled, provisioningClient, r.historyExpiration)
 		if err != nil {
 			return err
 		}
@@ -73,8 +73,12 @@ func runJobController(ctx context.Context, logger logging.Logger, r *jobsRunner,
 
 	// Start the historic-job source when history cleanup is enabled; cleanup runs
 	// off its re-lists.
-	if historySource != nil {
-		go historySource.Run(ctx.Done())
+	if historyCleanup != nil {
+		go func() {
+			if err := historyCleanup.Run(ctx); err != nil && ctx.Err() == nil {
+				logger.Error("history cleanup failed", "error", err)
+			}
+		}()
 	}
 
 	ready()
