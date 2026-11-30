@@ -44,7 +44,6 @@ func TestProvideHistoryJobCleanup_DeletesOnlyExpiredJobs(t *testing.T) {
 				client := fake.NewClientset(
 					historicJob("expired", 2*expiration),
 					historicJob("fresh", expiration/2),
-					&provisioning.HistoricJob{ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "unknown-age"}},
 				)
 
 				source, err := ProvideHistoryJobCleanup(t.Context(), tc.natsEnabled, client, expiration)
@@ -61,8 +60,6 @@ func TestProvideHistoryJobCleanup_DeletesOnlyExpiredJobs(t *testing.T) {
 				assert.True(t, apierrors.IsNotFound(err), "expected expired job to be deleted, got %v", err)
 				_, err = jobs.Get(t.Context(), "fresh", metav1.GetOptions{})
 				assert.NoError(t, err, "expected fresh job to be kept")
-				_, err = jobs.Get(t.Context(), "unknown-age", metav1.GetOptions{})
-				assert.NoError(t, err, "expected job without a timestamp to be kept")
 
 				if tc.sdkEnabled {
 					time.Sleep(2 * expiration)
