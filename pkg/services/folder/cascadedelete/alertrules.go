@@ -2,12 +2,14 @@ package cascadedelete
 
 import (
 	"context"
+	"errors"
 
 	claims "github.com/grafana/authlib/types"
 	"k8s.io/apiserver/pkg/endpoints/request"
 
 	"github.com/grafana/grafana/pkg/apimachinery/identity"
 	"github.com/grafana/grafana/pkg/services/folder"
+	"github.com/grafana/grafana/pkg/storage/legacysql"
 )
 
 // RuleUIDLister lists the alert rules in a folder; satisfied by *rules.RuleStore.
@@ -42,6 +44,12 @@ func (h alertRules) ListChildren(ctx context.Context, namespace, folderUID strin
 		return nil, 0, err
 	}
 	uids, err := h.rules.ListAlertRuleUIDsInFolder(ctx, orgID, folderUID)
+	if errors.Is(err, legacysql.ErrNamespaceDeleted) {
+		// The stack and its database are gone, so no rule can be left behind; reporting a failure
+		// would keep the folder Terminating forever. A stack that is merely unavailable (archived,
+		// suspended, migrating) still fails here, because its rows can come back.
+		return nil, 0, nil
+	}
 	if err != nil || len(uids) == 0 {
 		return nil, 0, err
 	}
