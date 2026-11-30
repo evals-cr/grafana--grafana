@@ -336,6 +336,38 @@ describe('browse-dashboards BrowseDashboardsPage', () => {
       expect(screen.queryByRole('button', { name: 'Edit title' })).not.toBeInTheDocument();
     });
 
+    it.each([
+      { name: 'hidden for a plugin-managed folder', manager: 'plugin', allowsEdits: undefined, shown: false },
+      { name: 'shown when the plugin allows edits', manager: 'plugin', allowsEdits: 'true', shown: true },
+      { name: 'shown for a Terraform-managed folder', manager: 'terraform', allowsEdits: undefined, shown: true },
+    ])('the "Edit title" button is $name', async ({ manager, allowsEdits, shown }) => {
+      server.use(
+        http.get('/apis/folder.grafana.app/:version/namespaces/:namespace/folders/:folderUid', ({ params }) =>
+          HttpResponse.json({
+            apiVersion: `folder.grafana.app/${params.version}`,
+            kind: 'Folder',
+            metadata: {
+              name: folderA.item.uid,
+              annotations: {
+                'grafana.app/managedBy': manager,
+                'grafana.app/managerId': 'my-app',
+                ...(allowsEdits ? { 'grafana.app/managerAllowsEdits': allowsEdits } : {}),
+              },
+            },
+            spec: { title: folderA.item.title },
+          })
+        )
+      );
+      render(<BrowseDashboardsPage queryParams={{}} />);
+      expect(await screen.findByRole('heading', { name: folderA.item.title })).toBeInTheDocument();
+      if (shown) {
+        expect(await screen.findByRole('button', { name: 'Edit title' })).toBeInTheDocument();
+      } else {
+        expect(await screen.findByTestId('icon-exchange-alt-lock')).toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: 'Edit title' })).not.toBeInTheDocument();
+      }
+    });
+
     it('displays all the folder tabs and shows the "Dashboards" tab as selected', async () => {
       render(<BrowseDashboardsPage queryParams={{}} />);
       expect(await screen.findByRole('tab', { name: 'Dashboards' })).toBeInTheDocument();

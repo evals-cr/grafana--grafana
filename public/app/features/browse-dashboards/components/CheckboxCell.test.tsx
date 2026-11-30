@@ -193,6 +193,48 @@ describe('CheckboxCell', () => {
     expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
   });
 
+  it('renders a disabled checkbox for a plugin-managed folder whose plugin does not allow edits', async () => {
+    const item = {
+      ...folderItem,
+      item: { ...folderItem.item, uid: 'app-root', managedBy: ManagerKind.Plugin, managerId: 'my-app' },
+    };
+    const { user } = setup(item);
+
+    const checkbox = screen.getByRole('checkbox');
+    expect(checkbox).toBeDisabled();
+    await user.hover(checkbox);
+    expect(await screen.findByText('This resource is managed externally and is read-only')).toBeInTheDocument();
+  });
+
+  it.each([
+    {
+      name: 'a plugin-managed folder whose plugin allows edits',
+      item: {
+        ...folderItem,
+        item: { ...folderItem.item, managedBy: ManagerKind.Plugin, managerId: 'my-app', managerAllowsEdits: true },
+      },
+    },
+    {
+      name: 'a plugin-managed dashboard',
+      item: { ...dashboardItem, item: { ...dashboardItem.item, managedBy: ManagerKind.Plugin, managerId: 'my-app' } },
+    },
+    {
+      name: 'a nested repository-managed folder without managerAllowsEdits',
+      item: {
+        ...folderItem,
+        item: { ...folderItem.item, managedBy: ManagerKind.Repo, managerId: 'repo-1', parentUID: 'parent' },
+      },
+    },
+    {
+      name: 'a Terraform-managed folder without managerAllowsEdits',
+      item: { ...folderItem, item: { ...folderItem.item, managedBy: ManagerKind.Terraform, managerId: 'my-provider' } },
+    },
+  ])('renders a selectable checkbox for $name', ({ item }) => {
+    setup(item);
+
+    expect(screen.getByRole('checkbox')).toBeEnabled();
+  });
+
   it('renders a disabled checkbox for read-only repo items', () => {
     // Read-only derived from permissions on the item.
     const item = { ...dashboardItem, item: { ...dashboardItem.item, uid: 'dash-readonly' } };

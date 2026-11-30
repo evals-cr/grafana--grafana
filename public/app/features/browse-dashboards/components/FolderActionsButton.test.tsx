@@ -294,4 +294,39 @@ describe('browse-dashboards FolderActionsButton', () => {
     expect(screen.queryByRole('menuitem', { name: moveMenuItemLabel })).not.toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: deleteMenuItemLabel })).not.toBeInTheDocument();
   });
+
+  it('renders only "Manage permissions" for a plugin-managed folder whose plugin does not allow edits', async () => {
+    render(<FolderActionsButton folder={{ ...mockFolder, managedBy: ManagerKind.Plugin, managerId: 'my-app' }} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Folder actions' }));
+    expect(screen.getByRole('menuitem', { name: managePermissionsLabel })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: moveMenuItemLabel })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: deleteMenuItemLabel })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { name: 'a repository', managedBy: ManagerKind.Repo, managerId: 'repo-1' },
+    { name: 'Terraform', managedBy: ManagerKind.Terraform, managerId: 'my-provider' },
+  ])(
+    'keeps move and delete for a folder managed by $name without managerAllowsEdits',
+    async ({ managedBy, managerId }) => {
+      render(<FolderActionsButton folder={{ ...mockFolder, managedBy, managerId, parentUid: '123' }} />);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Folder actions' }));
+      expect(screen.getByRole('menuitem', { name: moveMenuItemLabel })).toBeInTheDocument();
+      expect(screen.getByRole('menuitem', { name: deleteMenuItemLabel })).toBeInTheDocument();
+    }
+  );
+
+  it('renders move and delete for a plugin-managed folder whose plugin allows edits', async () => {
+    render(
+      <FolderActionsButton
+        folder={{ ...mockFolder, managedBy: ManagerKind.Plugin, managerId: 'my-app', managerAllowsEdits: true }}
+      />
+    );
+
+    await userEvent.click(screen.getByRole('button', { name: 'Folder actions' }));
+    expect(screen.getByRole('menuitem', { name: moveMenuItemLabel })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: deleteMenuItemLabel })).toBeInTheDocument();
+  });
 });

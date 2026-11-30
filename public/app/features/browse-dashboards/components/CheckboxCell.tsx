@@ -6,8 +6,11 @@ import { t } from '@grafana/i18n';
 import { Checkbox, Tooltip, useStyles2 } from '@grafana/ui';
 import { useIsProvisionedInstance } from 'app/features/provisioning/hooks/useIsProvisionedInstance';
 import { useSelectionRepoValidation } from 'app/features/provisioning/hooks/useSelectionRepoValidation';
-import { isItemManagedByRepository } from 'app/features/provisioning/utils/managedResource';
-import { getReadOnlyTooltipText } from 'app/features/provisioning/utils/tooltip';
+import {
+  isItemManagedByRepository,
+  isPluginManagedFolderReadOnly,
+} from 'app/features/provisioning/utils/managedResource';
+import { getManagedReadOnlyTooltip, getReadOnlyTooltipText } from 'app/features/provisioning/utils/tooltip';
 import { useSelector } from 'app/types/store';
 
 import { canEditItemType } from '../permissions';
@@ -48,6 +51,17 @@ export default function CheckboxCell({
   // Disable the checkbox for the root provisioned folder (if the entire instance is not provisioned)
   if (!isProvisionedInstance && isItemManagedByRepository(item) && !item.parentUID) {
     return <CheckboxSpacer />;
+  }
+
+  // Search hits don't say whether the plugin allows edits, so a plugin-managed folder row can't be selected.
+  if (isPluginManagedFolderReadOnly(item)) {
+    return (
+      <Tooltip content={getManagedReadOnlyTooltip()}>
+        <span>
+          <Checkbox disabled value={false} />
+        </span>
+      </Tooltip>
+    );
   }
 
   if ((permissions && permissions.isReadOnlyRepo) || isItemInReadOnlyRepo(item)) {
