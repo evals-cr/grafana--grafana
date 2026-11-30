@@ -282,7 +282,7 @@ var (
 		},
 		{
 			Name:            "appPlatform.sdkNatsInformers",
-			Description:     "Use Grafana App SDK informers for supported controllers in NATS-enabled deployments",
+			Description:     "Use Grafana App SDK informers for supported controllers",
 			Stage:           FeatureStageExperimental,
 			RequiresRestart: true,
 			Expression:      "false",

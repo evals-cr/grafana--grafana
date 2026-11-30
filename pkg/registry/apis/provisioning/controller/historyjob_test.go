@@ -33,7 +33,7 @@ func TestProvideHistoryJobCleanup_DeletesOnlyExpiredJobs(t *testing.T) {
 	}{
 		{name: "NATS off uses apiserver informer", natsEnabled: false},
 		{name: "NATS on uses Grafana periodic lister", natsEnabled: true},
-		{name: "NATS off keeps the apiserver informer with the flag enabled", sdkEnabled: true},
+		{name: "NATS off with flag uses simple.App", sdkEnabled: true},
 		{name: "NATS on with flag uses simple.App", natsEnabled: true, sdkEnabled: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -53,7 +53,7 @@ func TestProvideHistoryJobCleanup_DeletesOnlyExpiredJobs(t *testing.T) {
 				defer cancel()
 				cleanup, err := ProvideHistoryJobCleanup(ctx, tc.natsEnabled, client, expiration)
 				require.NoError(t, err)
-				if tc.natsEnabled && tc.sdkEnabled {
+				if tc.sdkEnabled {
 					require.IsType(t, &app.MultiRunner{}, cleanup)
 				} else {
 					require.IsType(t, historyJobDeltaRunner{}, cleanup)
@@ -70,7 +70,7 @@ func TestProvideHistoryJobCleanup_DeletesOnlyExpiredJobs(t *testing.T) {
 				_, err = jobs.Get(t.Context(), "fresh", metav1.GetOptions{})
 				assert.NoError(t, err, "expected fresh job to be kept")
 
-				if tc.natsEnabled && tc.sdkEnabled {
+				if tc.sdkEnabled {
 					time.Sleep(2 * expiration)
 					synctest.Wait()
 					_, err = jobs.Get(t.Context(), "fresh", metav1.GetOptions{})

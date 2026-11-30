@@ -38,13 +38,9 @@ func runJobController(ctx context.Context, logger logging.Logger, r *jobsRunner,
 		return fmt.Errorf("failed to create provisioning client: %w", err)
 	}
 
-	// Historic-job cleanup is age-based and needs no live events: when NATS is off
-	// the source is an apiserver informer (watch-fed cache replayed on resync),
-	// when NATS is on it is a cron-style periodic re-list. Either way each pass
-	// delivers every job to the handler, which deletes the expired ones. It only
-	// runs when a history expiration is configured; the expired-job reaper below
-	// runs regardless. The source choice reads the NATS config flag directly, not a
-	// subscriber: this operator has no NATS consumer role and holds no subscriber.
+	// Historic-job cleanup runs when a history expiration is configured. The SDK
+	// path uses periodic LISTs. The fallback picks its informer from the NATS
+	// config because the standalone operator has no NATS subscriber.
 	var historyCleanup app.Runnable
 	if r.historyExpiration > 0 {
 		historyCleanup, err = controller.ProvideHistoryJobCleanup(ctx, r.Cfg.NATS.Enabled, provisioningClient, r.historyExpiration)

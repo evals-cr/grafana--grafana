@@ -25,7 +25,7 @@ import (
 // both the age threshold and the interval between sweeps.
 func ProvideHistoryJobCleanup(ctx context.Context, natsEnabled bool, client versioned.Interface, expiration time.Duration) (app.Runnable, error) {
 	cleaner := appcontroller.NewHistoryJobController(client.ProvisioningV0alpha1(), expiration)
-	if natsEnabled && openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagAppPlatformSdkNatsInformers, false, openfeature.TransactionContext(ctx)) {
+	if openfeature.NewDefaultClient().Boolean(ctx, featuremgmt.FlagAppPlatformSdkNatsInformers, false, openfeature.TransactionContext(ctx)) {
 		return newHistoryJobApp(client, cleaner.Watcher(), expiration)
 	}
 
