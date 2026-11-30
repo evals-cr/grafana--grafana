@@ -17,7 +17,13 @@ import (
 	usinformer "github.com/grafana/grafana/pkg/storage/unified/informer"
 )
 
-// NewHistoricJobDeltaSource uses a watch or a scheduled LIST to feed the age-based cleaner.
+// NewHistoricJobDeltaSource feeds the age-based cleaner. With NATS disabled,
+// an API-server watch fills a cache that is replayed on each resync. With NATS
+// enabled, cleanup uses scheduled LISTs. The SDK informer replaces Grafana's
+// periodic lister when appPlatform.sdkNatsInformers is enabled.
+//
+// The standalone jobs operator uses the deployment's NATS setting because it
+// runs without a subscriber.
 func NewHistoricJobDeltaSource(ctx context.Context, natsEnabled bool, client versioned.Interface, resync time.Duration) (DeltaSource, error) {
 	if !natsEnabled {
 		return informers.NewSharedInformerFactory(client, resync).Provisioning().V0alpha1().HistoricJobs().Informer(), nil
