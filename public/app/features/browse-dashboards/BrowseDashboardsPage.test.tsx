@@ -13,7 +13,6 @@ import { mockComboboxRect } from '@grafana/test-utils';
 import { PROVISIONING_API_BASE } from '@grafana/test-utils/handlers';
 import server from '@grafana/test-utils/server';
 import { folderHandlers, getFolderFixtures, setTestFlags } from '@grafana/test-utils/unstable';
-import { backendSrv } from 'app/core/services/backend_srv';
 import { contextSrv } from 'app/core/services/context_srv';
 import { setupProvisioningMswServer } from 'app/features/provisioning/mocks/server';
 
@@ -71,14 +70,17 @@ jest.mock('@grafana/assistant', () => ({
   isAssistantAvailable: jest.fn(() => of(true)),
 }));
 
-function mockPluginFolder(managerAllowsEdits?: string) {
-  const folder = folderHandlers.buildFolderResource({
-    uid: folderA.item.uid,
-    title: folderA.item.title,
-    managedBy: 'plugin',
-    managerId: 'my-app',
-    managerAllowsEdits,
-  });
+function mockManagedFolder(manager: {
+  managedBy: string;
+  managerId?: string;
+  managerAllowsEdits?: string;
+  sourcePath?: string;
+}) {
+  const { sourcePath, ...input } = manager;
+  const folder = folderHandlers.buildFolderResource({ uid: folderA.item.uid, title: folderA.item.title, ...input });
+  if (sourcePath) {
+    folder.metadata.annotations = { ...folder.metadata.annotations, 'grafana.app/sourcePath': sourcePath };
+  }
   server.use(
     http.get(`/apis/folder.grafana.app/:version/namespaces/:namespace/folders/${folderA.item.uid}`, () =>
       HttpResponse.json(folder)
@@ -321,7 +323,7 @@ describe('browse-dashboards BrowseDashboardsPage', () => {
     });
 
     it('shows the plugin badge beside the editable folder title', async () => {
-      mockPluginFolder('true');
+      mockManagedFolder({ managedBy: 'plugin', managerId: 'my-app', managerAllowsEdits: 'true' });
 
       const { user } = render(<BrowseDashboardsPage queryParams={{}} />);
       await user.hover(await screen.findByTestId('icon-exchange-alt'));
@@ -338,7 +340,7 @@ describe('browse-dashboards BrowseDashboardsPage', () => {
     });
 
     it('shows the locked plugin badge and hides the edit button when the plugin omits edit permission', async () => {
-      mockFolderAnnotations({ 'grafana.app/managedBy': 'plugin', 'grafana.app/managerId': 'my-app' });
+      mockManagedFolder({ managedBy: 'plugin', managerId: 'my-app' });
       render(<BrowseDashboardsPage queryParams={{}} />);
 
       expect(await screen.findByTestId('icon-exchange-alt-lock')).toBeVisible();
@@ -346,7 +348,7 @@ describe('browse-dashboards BrowseDashboardsPage', () => {
     });
 
     it('keeps the title editable on a Terraform-managed folder', async () => {
-      mockFolderAnnotations({ 'grafana.app/managedBy': 'terraform' });
+      mockManagedFolder({ managedBy: 'terraform' });
       render(<BrowseDashboardsPage queryParams={{}} />);
 
       expect(await screen.findByRole('heading', { name: folderA.item.title })).toBeVisible();
@@ -355,11 +357,7 @@ describe('browse-dashboards BrowseDashboardsPage', () => {
 
     it('opens the provisioned rename drawer for a writable repository subfolder', async () => {
       jest.replaceProperty(config, 'provisioningEnabled', true);
-      mockFolderAnnotations({
-        'grafana.app/managedBy': 'repo',
-        'grafana.app/managerId': 'repo-1',
-        'grafana.app/sourcePath': 'dashboards',
-      });
+      mockManagedFolder({ managedBy: 'repo', managerId: 'repo-1', sourcePath: 'dashboards' });
       server.use(
         http.get(`${PROVISIONING_API_BASE}/settings`, () =>
           HttpResponse.json({ items: [{ name: 'repo-1', type: 'github', target: 'folder', workflows: ['write'] }] })

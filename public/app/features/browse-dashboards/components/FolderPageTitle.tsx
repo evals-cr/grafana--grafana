@@ -5,6 +5,7 @@ import { Stack, Text } from '@grafana/ui';
 import { useUpdateFolder } from 'app/api/clients/folder/v1beta1/hooks';
 import { FolderRepo } from 'app/core/components/NestedFolderPicker/FolderRepo';
 import { EditableTitle } from 'app/core/components/Page/EditableTitle';
+import { isPluginManagedFolderReadOnly } from 'app/features/provisioning/utils/managedResource';
 import { type FolderDTO } from 'app/types/folders';
 
 import { getFolderPermissions } from '../permissions';
@@ -25,6 +26,9 @@ interface Props {
 export function FolderPageTitle({ title, folder, editable, sourcePath, children }: Props) {
   const [saveFolder] = useUpdateFolder();
   const { canEditFolders } = getFolderPermissions(folder);
+  const folderItem = folder && { ...folder, kind: 'folder' };
+  // A plugin-managed folder can only be renamed outside the plugin when the plugin allows edits.
+  const canRename = editable && !isPluginManagedFolderReadOnly(folderItem);
 
   const onEditTitle = async (newValue: string) => {
     if (!folder) {
@@ -41,14 +45,9 @@ export function FolderPageTitle({ title, folder, editable, sourcePath, children 
 
   return (
     <Stack alignItems="center" gap={2}>
-      {editable ? <EditableTitle value={title} onEdit={onEditTitle} /> : <Text element="h1">{title}</Text>}
+      {canRename ? <EditableTitle value={title} onEdit={onEditTitle} /> : <Text element="h1">{title}</Text>}
       {children}
-      <FolderRepo
-        folder={folder && { ...folder, kind: 'folder' }}
-        enableRepositoryLink
-        sourcePath={sourcePath}
-        canEdit={canEditFolders}
-      />
+      <FolderRepo folder={folderItem} enableRepositoryLink sourcePath={sourcePath} canEdit={canEditFolders} />
     </Stack>
   );
 }

@@ -112,7 +112,7 @@ export function extractManagerKind(managedBy?: ManagedBy | ManagerKind): Manager
 }
 
 export function isReadOnlyPluginFolderHit({ kind, managedBy }: DashboardQueryResult): boolean {
-  return isPluginManagedFolderReadOnly({ kind: kind ?? 'dashboard', managedBy: extractManagerKind(managedBy) });
+  return isPluginManagedFolderReadOnly({ kind, managedBy: extractManagerKind(managedBy) });
 }
 
 export function extractManagerId(managedBy?: ManagedBy | ManagerKind): string | undefined {

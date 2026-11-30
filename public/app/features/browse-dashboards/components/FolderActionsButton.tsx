@@ -56,7 +56,7 @@ export function FolderActionsButton({ folder, repoType, isReadOnlyRepo, reposito
   const isProvisionedFolder = isItemManagedByRepository(folder);
   // Only a `folder` target repository has a root folder, and it shares the repository's name
   const isProvisionedRootFolder = repository?.target === 'folder' && folder.uid === repository.name;
-  const isPluginFolderReadOnly = isPluginManagedFolderReadOnly(folder);
+  const isPluginFolderReadOnly = isPluginManagedFolderReadOnly({ ...folder, kind: 'folder' });
   // The provisioned root folder and folders in a read-only repo can be neither moved nor deleted
   const canMoveFolder = canEditFolders && !isProvisionedRootFolder && !isReadOnlyRepo && !isPluginFolderReadOnly;
   const canDeleteFolders =
